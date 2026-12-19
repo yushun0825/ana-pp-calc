@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ANA プレミアムポイント・マイル計算</title>
+<meta name="description" content="ANA のフライトで積算されるマイルとプレミアムポイントを、区間・利用運賃・利用カード種別・ステイタスから計算します。">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0E1A33">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<svg class="symbols" width="0" height="0" aria-hidden="true" focusable="false">
+  <symbol id="chevron" viewBox="0 0 8 13"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="updown" viewBox="0 0 10 16"><path d="M1.5 6l3.5-3.5L8.5 6M1.5 10l3.5 3.5L8.5 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="check" viewBox="0 0 15 12"><path d="M1.5 6.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="search" viewBox="0 0 16 16"><circle cx="6.8" cy="6.8" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.6 10.6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="arrowhead" viewBox="0 0 6 8"><path d="M0.6 0.6L5.4 4 0.6 7.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="sky" id="sky">
+  <canvas class="sky-color" id="skyColor" width="192" height="72" aria-hidden="true"></canvas>
+  <canvas class="sky-stars" id="skyStars" aria-hidden="true"></canvas>
+  <div class="sky-inner">
+    <div class="sky-top">
+      <h1>ANA プレミアムポイント・マイル計算</h1>
+      <p class="note" id="note">国内線 · 路線倍率 2</p>
+    </div>
+    <div class="route">
+      <div class="end">
+        <span class="code" id="originCode">HND</span>
+        <span class="name" id="originName">東京(羽田)</span>
+      </div>
+      <div class="arc" id="arc" aria-hidden="true"><canvas id="arcCanvas"></canvas></div>
+      <div class="end trailing">
+        <span class="code" id="destinationCode">OKA</span>
+        <span class="name" id="destinationName">沖縄(那覇)</span>
+      </div>
+    </div>
+    <dl class="totals" id="totals" aria-hidden="true">
+      <div>
+        <dt>マイル</dt>
+        <dd><span class="figure" id="milesTotal">0</span></dd>
+      </div>
+      <div>
+        <dt>プレミアムポイント</dt>
+        <dd><span class="figure" id="pointsTotal">0</span><span class="unit">PP</span></dd>
+      </div>
+    </dl>
+    <p class="prompt" id="prompt" hidden>この区間のマイル数はありません。出発地と到着地を確認してください。</p>
+    <p class="visually-hidden" id="spoken" role="status"></p>
+  </div>
+</header>
+
+<main class="page">
+  <div class="seg" id="kind" role="radiogroup" aria-label="国内線・国際線" data-kind="domestic">
+    <label><input type="radio" name="kind" value="domestic" checked><span>国内線</span></label>
+    <label><input type="radio" name="kind" value="international"><span>国際線</span></label>
+  </div>
+
+  <section class="card form" aria-label="計算の条件">
+    <label class="row date">
+      <span class="label">搭乗日</span>
+      <input type="date" id="date">
+    </label>
+    <button class="row" type="button" id="originRow">
+      <span class="stack"><span class="label">出発地</span><span class="value" id="originValue"></span></span>
+      <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
+    </button>
+    <button class="row" type="button" id="destinationRow">
+      <span class="stack"><span class="label">到着地</span><span class="value" id="destinationValue"></span></span>
+      <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
+    </button>
+    <label class="row option">
+      <span class="stack" aria-hidden="true"><span class="label">利用カード種別</span><span class="value" id="cardValue"></span></span>
+      <svg class="updown" aria-hidden="true"><use href="#updown"/></svg>
+      <select id="card" aria-label="利用カード種別"></select>
+    </label>
+    <label class="row option">
+      <span class="stack" aria-hidden="true"><span class="label">ANAプレミアムメンバーステイタス</span><span class="value" id="statusValue"></span></span>
+      <svg class="updown" aria-hidden="true"><use href="#updown"/></svg>
+      <select id="status" aria-label="ANAプレミアムメンバーステイタス"></select>
+    </label>
+    <button class="row" type="button" id="fareRow">
+      <span class="stack"><span class="label" id="fareLabel">利用運賃</span><span class="value" id="fareValue"></span><span class="detail" id="fareDetail"></span></span>
+      <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
+    </button>
+  </section>
+
+  <article class="card calc" id="milesCard">
+    <h2>マイルの計算</h2>
+    <div class="plot" id="milesPlot" role="img"></div>
+    <p class="notes" id="milesNote" hidden></p>
+  </article>
+
+  <article class="card calc" id="pointsCard">
+    <h2>プレミアムポイントの計算</h2>
+    <div class="plot" id="pointsPlot" role="img"></div>
+    <p class="notes" id="pointsNote" hidden></p>
+  </article>
+</main>
+
+<footer class="foot">
+  <p id="source"></p>
+</footer>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
+  <header class="sheet-bar">
+    <button type="button" class="pill" id="sheetCancel">キャンセル</button>
+    <h2 id="sheetTitle"></h2>
+  </header>
+  <label class="search" id="sheetSearch">
+    <svg aria-hidden="true"><use href="#search"/></svg>
+    <input type="search" id="query" placeholder="空港名・空港コード" aria-label="空港名・空港コード" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+  </label>
+  <div class="sheet-list" id="sheetList"></div>
+</dialog>
+
+<noscript><p class="noscript">この計算には JavaScript を使います。</p></noscript>
+
+<script src="data.js"></script>
+<script src="calc.js"></script>
+<script src="sky-data.js"></script>
+<script src="sky.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
