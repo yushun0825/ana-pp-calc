@@ -9,13 +9,12 @@
 <meta name="theme-color" content="#0E1A33">
 <meta name="format-detection" content="telephone=no">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=a912fff0">
 </head>
 <body>
 
 <svg class="symbols" width="0" height="0" aria-hidden="true" focusable="false">
   <symbol id="chevron" viewBox="0 0 8 13"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="updown" viewBox="0 0 10 16"><path d="M1.5 6l3.5-3.5L8.5 6M1.5 10l3.5 3.5L8.5 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="check" viewBox="0 0 15 12"><path d="M1.5 6.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="search" viewBox="0 0 16 16"><circle cx="6.8" cy="6.8" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.6 10.6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="arrowhead" viewBox="0 0 6 8"><path d="M0.6 0.6L5.4 4 0.6 7.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -62,10 +61,10 @@
   </div>
 
   <section class="card form" aria-label="計算の条件">
-    <label class="row date">
-      <span class="label">搭乗日</span>
-      <input type="date" id="date">
-    </label>
+    <button class="row" type="button" id="dateRow">
+      <span class="stack"><span class="label">搭乗日</span><span class="value" id="dateValue"></span></span>
+      <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
+    </button>
     <button class="row" type="button" id="originRow">
       <span class="stack"><span class="label">出発地</span><span class="value" id="originValue"></span></span>
       <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
@@ -74,16 +73,14 @@
       <span class="stack"><span class="label">到着地</span><span class="value" id="destinationValue"></span></span>
       <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
     </button>
-    <label class="row option">
-      <span class="stack" aria-hidden="true"><span class="label">利用カード種別</span><span class="value" id="cardValue"></span></span>
-      <svg class="updown" aria-hidden="true"><use href="#updown"/></svg>
-      <select id="card" aria-label="利用カード種別"></select>
-    </label>
-    <label class="row option">
-      <span class="stack" aria-hidden="true"><span class="label">ANAプレミアムメンバーステイタス</span><span class="value" id="statusValue"></span></span>
-      <svg class="updown" aria-hidden="true"><use href="#updown"/></svg>
-      <select id="status" aria-label="ANAプレミアムメンバーステイタス"></select>
-    </label>
+    <button class="row" type="button" id="cardRow">
+      <span class="stack"><span class="label">利用カード種別</span><span class="value" id="cardValue"></span></span>
+      <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
+    </button>
+    <button class="row" type="button" id="statusRow">
+      <span class="stack"><span class="label">ANAプレミアムメンバーステイタス</span><span class="value" id="statusValue"></span></span>
+      <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
+    </button>
     <button class="row" type="button" id="fareRow">
       <span class="stack"><span class="label" id="fareLabel">利用運賃</span><span class="value" id="fareValue"></span><span class="detail" id="fareDetail"></span></span>
       <svg class="chevron" aria-hidden="true"><use href="#chevron"/></svg>
@@ -111,20 +108,30 @@
   <header class="sheet-bar">
     <button type="button" class="pill" id="sheetCancel">キャンセル</button>
     <h2 id="sheetTitle"></h2>
+    <button type="button" class="pill" id="sheetToday">今日</button>
   </header>
   <label class="search" id="sheetSearch">
     <svg aria-hidden="true"><use href="#search"/></svg>
     <input type="search" id="query" placeholder="空港名・空港コード" aria-label="空港名・空港コード" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
   </label>
   <div class="sheet-list" id="sheetList"></div>
+  <div class="calendar" id="calendar">
+    <div class="month-nav">
+      <button type="button" class="step back" id="previousMonth" aria-label="前の月"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+      <div class="strip" id="monthStrip" role="group" aria-label="月"></div>
+      <button type="button" class="step" id="nextMonth" aria-label="次の月"><svg aria-hidden="true"><use href="#chevron"/></svg></button>
+    </div>
+    <div class="months" id="months"></div>
+  </div>
 </dialog>
 
 <noscript><p class="noscript">この計算には JavaScript を使います。</p></noscript>
 
-<script src="data.js"></script>
-<script src="calc.js"></script>
-<script src="sky-data.js"></script>
-<script src="sky.js"></script>
-<script src="app.js"></script>
+<script src="data.js?v=7b09b144"></script>
+<script src="calc.js?v=e5e8e6f2"></script>
+<script src="days.js?v=b02679ab"></script>
+<script src="sky-data.js?v=900be71b"></script>
+<script src="sky.js?v=5ce83404"></script>
+<script src="app.js?v=ceee2e59"></script>
 </body>
 </html>

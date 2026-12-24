@@ -86,17 +86,14 @@
   }
 
   const state = load();
-
-  function today() {
-    const d = new Date(), two = (v) => String(v).padStart(2, "0");
-    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-  }
+  /** 搭乗日。開くたびに今日から始める(ほかの値と違って残さない) */
+  let boarding = Days.today();
 
   /** いま入っている値と、その計算の結果 */
   function current() {
     const isDomestic = state.kind === "domestic";
     const legs = state[state.kind];
-    const table = PPCalc.table(isDomestic, $("date").value || today());
+    const table = PPCalc.table(isDomestic, boarding);
     const fare = PPCalc.fare(state.fares[table]);
     const found = PPCalc.route(legs.from, legs.to);
     const route = found && found.isDomestic === isDomestic ? found : null;
@@ -484,11 +481,10 @@
     const spoken = result ? `マイル ${number(result.miles)}、プレミアムポイント ${number(result.points)}` : $("prompt").textContent;
     if ($("spoken").textContent !== spoken) $("spoken").textContent = spoken;
 
+    $("dateValue").textContent = Days.text(boarding);
     airportValue($("originValue"), origin);
     airportValue($("destinationValue"), destination);
-    $("card").value = state.card;
     phrases($("cardValue"), PPCalc.card(state.card).name);
-    $("status").value = state.status;
     phrases($("statusValue"), PPCalc.status(state.status).name);
     $("fareLabel").textContent = PPCalc.TABLES[table].field;
     $("fareValue").textContent = fare.name;
@@ -506,20 +502,27 @@
     }
   }
 
-  // ---- 選択のシート(空港・運賃)
+  // ---- 選択のシート(搭乗日・空港・カード・ステイタス・運賃)
 
   const sheet = $("sheet"), list = $("sheetList"), query = $("query");
   let onPick = null, redraw = null;
 
-  function openSheet(title, searchable, draw, pick) {
-    $("sheetTitle").textContent = title;
-    $("sheetSearch").hidden = !searchable;
+  /** kind: "search" 検索欄つきの一覧、"list" 一覧(高さは中身に合わせる)、"calendar" カレンダー */
+  function showSheet(kind, title) {
+    sheet.dataset.kind = kind;
+    phrases($("sheetTitle"), title);
+    $("sheetSearch").hidden = kind !== "search";
+    $("sheetToday").hidden = kind !== "calendar";
+    sheet.classList.remove("closing");
+    sheet.showModal();
+  }
+
+  function openList(title, searchable, draw, pick) {
     query.value = "";
     onPick = pick;
     redraw = draw;
     draw();
-    sheet.classList.remove("closing");
-    sheet.showModal();
+    showSheet(searchable ? "search" : "list", title);
     list.scrollTop = 0;
     const selected = list.querySelector('[aria-current="true"]');
     if (selected) selected.scrollIntoView({ block: "center" });
@@ -570,6 +573,16 @@
     return item;
   }
 
+  function optionItem(option, selected) {
+    const item = el("button", "item"), title = el("span", "title");
+    item.type = "button";
+    item.dataset.key = option.id;
+    if (selected) item.setAttribute("aria-current", "true");
+    phrases(title, option.name);
+    item.append(title, icon("check", "check"));
+    return item;
+  }
+
   const plain = (text) => text.normalize("NFKC").toUpperCase();
 
   function drawAirports(groups, selected) {
@@ -599,14 +612,25 @@
 
   function pickAirport(end) {
     const legs = state[state.kind], groups = groupsOf(state.kind);
-    openSheet(end === "from" ? "出発地" : "到着地", true, () => drawAirports(groups, legs[end]), (code) => {
+    openList(end === "from" ? "出発地" : "到着地", true, () => drawAirports(groups, legs[end]), (code) => {
       legs[end] = code;
+    });
+  }
+
+  /** 利用カード種別・ステイタス(key は state の名前) */
+  function pickOption(title, options, key) {
+    openList(title, false, () => {
+      const box = el("div", "group");
+      for (const option of options) box.append(optionItem(option, option.id === state[key]));
+      list.replaceChildren(box);
+    }, (id) => {
+      state[key] = id;
     });
   }
 
   function pickFare() {
     const { table, fare } = current();
-    openSheet(PPCalc.TABLES[table].field, false, () => {
+    openList(PPCalc.TABLES[table].field, false, () => {
       const box = el("div", "group");
       for (const f of PPCalc.fares(table)) box.append(fareItem(f, f.id === fare.id));
       list.replaceChildren(box);
@@ -664,15 +688,216 @@
     if (event.target === sheet) closeSheet();
   });
 
+  // ---- 搭乗日のカレンダー
+  // せまい画面では月を縦に並べて指で送り、広い画面では 2 か月ずつ横に並べて矢印で送る(並べ方は style.css)
+
+  const calendar = (() => {
+    const box = $("months"), strip = $("monthStrip"), back = $("previousMonth"), forward = $("nextMonth");
+    // style.css の「2 か月ずつ横に並べる」と同じ条件
+    const paged = window.matchMedia("(min-width: 900px) and (min-height: 540px)");
+    const cells = new Map();
+    let months = [], built = "", chosen = null, reached = null, anchor = 0, marked = "", measured = "", idle = 0;
+
+    const tone = (weekday) => (weekday === 0 ? "sun" : weekday === 6 ? "sat" : "");
+    const behavior = (smoothly) => (smoothly && !reduced.matches ? "smooth" : "instant");
+
+    function dayCell(day, first) {
+      const weekday = Days.weekday(day), holiday = Days.holiday(day);
+      const cell = el("button", `day ${holiday ? "sun" : tone(weekday)}`, Days.parts(day)[2]);
+      cell.type = "button";
+      cell.tabIndex = -1;
+      cell.dataset.day = day;
+      cell.setAttribute("aria-label", holiday ? `${Days.text(day)} ${holiday}` : Days.text(day));
+      if (holiday) cell.title = holiday;
+      if (first) cell.style.gridColumnStart = weekday + 1;
+      if (day === built) cell.setAttribute("aria-current", "date");
+      cells.set(day, cell);
+      return cell;
+    }
+
+    /** 月を並べる。日付が変わるまでは作り直さない */
+    function build() {
+      const today = Days.today();
+      if (built === today) return;
+      built = today;
+      cells.clear();
+      months = Days.months(today).map(([y, m]) => {
+        const section = el("section", "month"), title = el("h3", "", `${y}年${m}月`);
+        const week = el("div", "week"), days = el("div", "days");
+        title.id = `month-${y}-${m}`;
+        section.setAttribute("aria-labelledby", title.id);
+        week.setAttribute("aria-hidden", "true");
+        Days.WEEKDAYS.forEach((name, i) => week.append(el("span", tone(i), name)));
+        for (let d = 1; d <= Days.length(y, m); d += 1) days.append(dayCell(Days.key(y, m, d), d === 1));
+        section.append(title, week, days);
+        const chip = el("button");
+        chip.type = "button";
+        chip.tabIndex = -1;
+        chip.setAttribute("aria-label", title.textContent);
+        chip.append(el("span", "", `${m}月`));
+        return { section, chip, year: m === 1 ? el("span", "year", `${y}年`) : null, start: 0, size: 0 };
+      });
+      box.replaceChildren(...months.map((m) => m.section));
+      strip.replaceChildren(...months.flatMap((m) => (m.year ? [m.year, m.chip] : [m.chip])));
+      marked = "";
+    }
+
+    const sizeOf = () => `${box.clientWidth}x${box.clientHeight}`;
+
+    function measure() {
+      const across = paged.matches;
+      measured = sizeOf();
+      for (const m of months) {
+        m.start = across ? m.section.offsetLeft : m.section.offsetTop;
+        m.size = across ? m.section.offsetWidth : m.section.offsetHeight;
+      }
+    }
+
+    /** いま見えている月(6 割より多く見えている月。無ければ、いちばん見えている月) */
+    function visible() {
+      const across = paged.matches;
+      const from = across ? box.scrollLeft : box.scrollTop, span = across ? box.clientWidth : box.clientHeight;
+      const ratios = months.map((m) => (Math.min(m.start + m.size, from + span) - Math.max(m.start, from)) / Math.min(m.size, span));
+      const seen = ratios.flatMap((r, i) => (r > 0.6 ? [i] : []));
+      return seen.length ? seen : [ratios.indexOf(Math.max(...ratios))];
+    }
+
+    /** 見えている月を、上の帯に映す */
+    function follow(smoothly) {
+      const seen = visible(), first = seen[0], last = seen[seen.length - 1];
+      if (marked === `${first}-${last}`) return;
+      marked = `${first}-${last}`;
+      months.forEach((m, i) => {
+        if (i >= first && i <= last) m.chip.setAttribute("aria-current", "true");
+        else m.chip.removeAttribute("aria-current");
+      });
+      back.disabled = first === 0;
+      forward.disabled = last === months.length - 1;
+      const a = months[first].chip, b = months[last].chip;
+      strip.scrollTo({ left: (a.offsetLeft + b.offsetLeft + b.offsetWidth - strip.clientWidth) / 2, behavior: behavior(smoothly) });
+    }
+
+    /** その月が先頭に来るまで送る */
+    function go(index, smoothly) {
+      anchor = Math.max(0, Math.min(months.length - (paged.matches ? 2 : 1), index));
+      box.scrollTo({ [paged.matches ? "left" : "top"]: months[anchor].start - months[0].start, behavior: behavior(smoothly) });
+      follow(smoothly);
+    }
+
+    /** 矢印キーで動かしている日。Tab で入れるのは、いつもこの 1 日だけ */
+    function reach(cell) {
+      if (reached) reached.tabIndex = -1;
+      reached = cell;
+      reached.tabIndex = 0;
+    }
+
+    const indexOf = (day) => months.findIndex((m) => m.section.contains(cells.get(day)));
+
+    function focus(day) {
+      const cell = cells.get(day);
+      if (!cell) return;
+      reach(cell);
+      cell.focus({ preventScroll: true });
+      if (!paged.matches) {
+        cell.scrollIntoView({ block: "nearest", behavior: behavior(true) });
+        return;
+      }
+      const index = indexOf(day);
+      if (index < anchor) go(index, true);
+      else if (index > anchor + 1) go(index - 1, true);
+    }
+
+    function choose(day) {
+      if (chosen) chosen.removeAttribute("aria-pressed");
+      // 開いたまま年をまたぐと、前に選んだ日が並びから外れることがある。そのときは今日
+      chosen = cells.get(day) || cells.get(built);
+      chosen.setAttribute("aria-pressed", "true");
+      reach(chosen);
+    }
+
+    function pick(day) {
+      choose(day);
+      boarding = day;
+      render();
+      closeSheet();
+    }
+
+    box.addEventListener("click", (event) => {
+      const cell = event.target.closest(".day");
+      if (cell) pick(cell.dataset.day);
+    });
+
+    box.addEventListener("keydown", (event) => {
+      const day = event.target.dataset.day;
+      if (!day) return;
+      const weekday = Days.weekday(day), step = event.shiftKey ? 12 : 1;
+      const to = {
+        ArrowLeft: () => Days.add(day, -1),
+        ArrowRight: () => Days.add(day, 1),
+        ArrowUp: () => Days.add(day, -7),
+        ArrowDown: () => Days.add(day, 7),
+        Home: () => Days.add(day, -weekday),
+        End: () => Days.add(day, 6 - weekday),
+        PageUp: () => Days.addMonths(day, -step),
+        PageDown: () => Days.addMonths(day, step),
+      }[event.key];
+      if (!to) return;
+      event.preventDefault();
+      focus(to());
+    });
+
+    box.addEventListener("scroll", () => {
+      follow(true);
+      // 送り終わったら、いま先頭にある月を次の起点にする
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        anchor = visible()[0];
+      }, 150);
+    }, { passive: true });
+
+    // 横に並べた画面では、縦に回しても月を送る。1 回の動きで 1 か月(指を離したあとの惰性では送らない)
+    let turned = 0;
+    box.addEventListener("wheel", (event) => {
+      if (!paged.matches || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      if (event.timeStamp - turned > 120) go(anchor + Math.sign(event.deltaY), true);
+      turned = event.timeStamp;
+    }, { passive: false });
+
+    strip.addEventListener("click", (event) => {
+      const chip = event.target.closest("button"), index = months.findIndex((m) => m.chip === chip);
+      // 近い月へは送って見せ、遠い月へはすぐ移る
+      if (index >= 0) go(index, Math.abs(index - anchor) <= 2);
+    });
+
+    back.addEventListener("click", () => go(anchor - 1, true));
+    forward.addEventListener("click", () => go(anchor + 1, true));
+    $("sheetToday").addEventListener("click", () => pick(Days.today()));
+
+    // 画面の向きや窓の大きさが変わっても、同じ月を見せる
+    new ResizeObserver(() => {
+      if (!sheet.open || !months.length || !box.clientWidth || sizeOf() === measured) return;
+      measure();
+      marked = "";
+      go(anchor, false);
+    }).observe(box);
+
+    return {
+      open() {
+        build();
+        choose(boarding);
+        showSheet("calendar", "搭乗日");
+        measure();
+        marked = "";
+        go(indexOf(chosen.dataset.day), false);
+        // 低い画面では、月の頭から見せると選んでいる日が下に隠れることがある
+        if (!paged.matches) chosen.scrollIntoView({ block: "nearest", behavior: "instant" });
+        chosen.focus({ preventScroll: true });
+      },
+    };
+  })();
+
   // ---- 条件の欄
-
-  function fill(select, options) {
-    for (const option of options) select.append(new Option(option.name, option.id));
-  }
-
-  fill($("card"), PPCalc.CARDS);
-  fill($("status"), PPCalc.STATUSES);
-  $("date").value = today();
 
   for (const input of document.querySelectorAll('input[name="kind"]')) {
     input.addEventListener("change", () => {
@@ -683,20 +908,12 @@
     });
   }
 
-  $("date").addEventListener("change", render);
+  $("dateRow").addEventListener("click", calendar.open);
   $("originRow").addEventListener("click", () => pickAirport("from"));
   $("destinationRow").addEventListener("click", () => pickAirport("to"));
+  $("cardRow").addEventListener("click", () => pickOption("利用カード種別", PPCalc.CARDS, "card"));
+  $("statusRow").addEventListener("click", () => pickOption(["ANAプレミアム", "メンバーステイタス"], PPCalc.STATUSES, "status"));
   $("fareRow").addEventListener("click", pickFare);
-  $("card").addEventListener("change", (event) => {
-    state.card = event.target.value;
-    save();
-    render();
-  });
-  $("status").addEventListener("change", (event) => {
-    state.status = event.target.value;
-    save();
-    render();
-  });
 
   const [year, month, day] = PP_DATA.fetched.split("-").map(Number);
   phrases($("source"), ["区間基本マイレージ・積算率・搭乗ポイントは ", "ANA マイレージクラブの公表値", `(${year}年${month}月${day}日時点)`]);

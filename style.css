@@ -1,5 +1,6 @@
 /* 色と寸法の決まり。面は 2 段だけ: うすい地の上に白い札。札の中は余白と細い罫線で分ける。
-   文字と操作は白黒。色は、計算の図の柱と、見出しの空(その時刻・その場所の空の色)にだけ使う。 */
+   文字と操作は白黒。色は、計算の図の柱と、見出しの空(その時刻・その場所の空の色)と、
+   カレンダーの土曜(青)・日曜と祝日(赤)にだけ使う。 */
 :root {
   color-scheme: light dark;
   --ground: #f1f3f7;
@@ -12,7 +13,10 @@
   --ink: #000;
   --on-ink: #fff;
   --tint: 13 64 161;
+  --holiday: #c62828;
   --scrim: rgb(0 0 0 / 0.32);
+  /* 暗い表示で、シートの縁が後ろに溶けないようにする線 */
+  --rim: none;
 
   /* 余白の段 2・4・8・12・16・20・24・32、角丸の段 10・16・22・26 */
   --gutter: 16px;
@@ -40,7 +44,9 @@
     --ink: #fff;
     --on-ink: #000;
     --tint: 128 179 255;
+    --holiday: #ff8a80;
     --scrim: rgb(0 0 0 / 0.5);
+    --rim: 0 0 0 1px rgb(255 255 255 / 0.1);
   }
 }
 
@@ -92,7 +98,7 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 /* 数字は幅をそろえる。空港の記号は幅の広い書体で出し、数字や便名と見分けがつくようにする */
-.figure, .num, .chip, .detail, .meta, .note, input[type="date"] { font-variant-numeric: tabular-nums; }
+.figure, .num, .chip, .detail, .meta, .note, .day { font-variant-numeric: tabular-nums; }
 
 .code {
   font-family: var(--font-code);
@@ -348,19 +354,13 @@ button { -webkit-tap-highlight-color: transparent; }
 
 .form { padding-top: 8px; padding-bottom: 4px; }
 
-.row.date {
-  padding-top: 8px;
-  padding-bottom: 8px;
-  cursor: default;
-}
-
 @media (hover: hover) {
-  .row:not(.date):hover { background: var(--fill); }
+  .row:hover { background: var(--fill); }
 }
 
-.row:not(.date):active { background: var(--fill); }
+.row:active { background: var(--fill); }
 
-.row:focus-visible, .row:has(select:focus-visible) {
+.row:focus-visible {
   outline: 2px solid rgb(var(--tint));
   outline-offset: -4px;
   border-radius: 14px;
@@ -380,8 +380,6 @@ button { -webkit-tap-highlight-color: transparent; }
   font-size: 15px;
   line-height: 20px;
 }
-
-.row.date .label { flex: 1; }
 
 .row .value {
   font-size: 15px;
@@ -408,37 +406,6 @@ button { -webkit-tap-highlight-color: transparent; }
   height: 12px;
   color: var(--faint);
 }
-
-.row .updown {
-  flex: none;
-  width: 9px;
-  height: 15px;
-  color: var(--faint);
-}
-
-.row select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-input[type="date"] {
-  min-height: 34px;
-  padding: 6px 12px;
-  background: var(--fill);
-  border: 0;
-  border-radius: 8px;
-  font-size: 17px;
-  line-height: 22px;
-  -webkit-appearance: none;
-  appearance: none;
-}
-
-input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 
 /* ---- 計算の図。左から右へ柱を並べ、掛ける・足すたびに柱の高さが変わる
    寸法: 上の帯 60(項目名 2 行と札)、矢印と値の文字のぶん 48、柱 150、名前 34 */
@@ -658,7 +625,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   font-size: 15px;
 }
 
-/* ---- 選択のシート(空港・運賃) */
+/* ---- 選択のシート(搭乗日・空港・カード・ステイタス・運賃) */
 
 .sheet {
   width: 100%;
@@ -670,6 +637,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   padding: 0;
   overflow: hidden;
   background: var(--ground);
+  box-shadow: var(--rim);
   color: var(--label);
   border: 0;
   border-radius: var(--radius-large) var(--radius-large) 0 0;
@@ -680,6 +648,15 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   flex-direction: column;
   animation: sheet-up 0.38s cubic-bezier(0.2, 0.85, 0.25, 1);
 }
+
+/* 検索の無い一覧は、中身の高さまで */
+.sheet[data-kind="list"] {
+  height: fit-content;
+  max-height: 88vh;
+  max-height: min(88dvh, 780px);
+}
+
+.sheet[data-kind="list"] .sheet-list { flex: 0 1 auto; }
 
 .sheet::backdrop {
   background: var(--scrim);
@@ -695,22 +672,24 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 @keyframes fade-out { to { opacity: 0; } }
 
 .sheet-bar {
-  position: relative;
-  display: flex;
+  display: grid;
   flex: none;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
+  gap: 12px;
   min-height: 60px;
   padding: 12px var(--gutter) 8px;
 }
 
 .sheet-bar h2 {
-  position: absolute;
-  left: 50%;
   font-size: 17px;
   font-weight: 600;
-  white-space: nowrap;
-  transform: translateX(-50%);
+  line-height: 1.2;
+  text-align: center;
 }
+
+.sheet-bar .pill { justify-self: start; }
+.sheet-bar h2 + .pill { justify-self: end; }
 
 .pill {
   padding: 8px 14px;
@@ -879,6 +858,166 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .item.fare .meta { white-space: nowrap; }
 .item.fare .cabin { margin-right: 0.5em; color: var(--label); }
 
+/* ---- 搭乗日のカレンダー。月を札にして、せまい画面では縦に並べて指で送る */
+
+.calendar {
+  /* 1 日のマスの幅。横の余白は、札の外 16 と札の中 6 */
+  --cell: calc((100vw - 44px) / 7);
+  --row: clamp(44px, var(--cell), 52px);
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sheet[data-kind="calendar"] .calendar { display: flex; }
+.sheet[data-kind="calendar"] .sheet-list { display: none; }
+
+.month-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.month-nav .step { display: none; }
+
+.strip {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--gutter);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+
+.strip::-webkit-scrollbar { display: none; }
+
+.strip .year {
+  flex: none;
+  padding: 0 4px 0 12px;
+  color: var(--subtle);
+  font-size: 13px;
+}
+
+.strip button {
+  flex: none;
+  width: 56px;
+  height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--subtle);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.strip button span {
+  display: block;
+  margin: 0 2px;
+  line-height: 34px;
+  border-radius: 999px;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.strip button[aria-current="true"] { color: var(--label); }
+.strip button[aria-current="true"] span { background: var(--fill); }
+
+.months {
+  position: relative;
+  display: grid;
+  flex: 1;
+  gap: 12px;
+  align-content: start;
+  min-height: 0;
+  padding: 12px var(--gutter) calc(24px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px);
+}
+
+.month {
+  padding: 16px 6px 8px;
+  background: var(--card);
+  border-radius: var(--radius-card);
+}
+
+.month h3 {
+  padding: 0 10px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.week, .days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.week {
+  margin-top: 8px;
+  color: var(--subtle);
+  font-size: 13px;
+  line-height: 24px;
+  text-align: center;
+}
+
+/* マスは端から端まで押せる。丸は、選んでいる日(塗り)・今日(輪)・指している日(うすい塗り) */
+.day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: var(--row);
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  isolation: isolate;
+  scroll-margin: 20px;
+  touch-action: manipulation;
+}
+
+.day::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 50%;
+  width: calc(min(var(--cell), var(--row)) - 4px);
+  height: calc(min(var(--cell), var(--row)) - 4px);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.sun { color: var(--holiday); }
+.sat { color: rgb(var(--tint)); }
+
+.day[aria-current="date"]::before { box-shadow: inset 0 0 0 1.5px currentColor; }
+
+@media (hover: hover) {
+  .day:hover::before, .strip button:hover span { background: var(--fill); }
+}
+
+.day:active::before { background: var(--fill); }
+
+.day[aria-pressed="true"] { color: var(--on-ink); }
+.day[aria-pressed="true"]::before { background: var(--ink); box-shadow: none; }
+
+.day:focus-visible { outline: 0; }
+.day:focus-visible::before { outline: 2px solid rgb(var(--tint)); outline-offset: 0; }
+
 .sheet-list .footer {
   padding: 8px var(--gutter) 0;
   color: var(--subtle);
@@ -902,6 +1041,9 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
     margin: auto;
     border-radius: var(--radius-large);
   }
+
+  .sheet[data-kind="list"] { max-height: min(84dvh, 720px); }
+  .calendar { --cell: calc((480px - 44px) / 7); }
 
   .sheet[open] { animation: sheet-in 0.28s cubic-bezier(0.2, 0.85, 0.25, 1); }
   .sheet.closing { animation: sheet-out 0.18s ease-in forwards; }
@@ -934,6 +1076,68 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; }
   .form { grid-column: 1; grid-row: 2 / span 2; }
   #milesCard { grid-column: 2; grid-row: 2; }
   #pointsCard { grid-column: 2; grid-row: 3; }
+}
+
+/* 2 か月ずつ横に並べる(app.js の paged と同じ条件) */
+@media (min-width: 900px) and (min-height: 540px) {
+  .sheet[data-kind="calendar"] {
+    --wide: min(960px, 100vw - 48px);
+    width: var(--wide);
+    height: fit-content;
+  }
+
+  .calendar {
+    /* 横の余白は、札の外 16 が 3 つと、札の中 14 が 4 つ。高さは、カレンダーのほかに 300 ほど要る */
+    --cell: calc((var(--wide) - 104px) / 14);
+    --row: clamp(44px, min(var(--cell), (100dvh - 300px) / 6), 60px);
+    flex: none;
+  }
+
+  .month-nav { padding: 0 var(--gutter); }
+
+  .month-nav .step {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    background: var(--fill);
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+
+  .month-nav .step svg { width: 8px; height: 13px; }
+  .month-nav .step.back svg { transform: rotate(180deg); }
+  .month-nav .step:disabled { opacity: 0.3; cursor: default; }
+
+  .months {
+    flex: none;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - var(--gutter)) / 2);
+    gap: var(--gutter);
+    padding: 12px var(--gutter) 20px;
+    overflow: auto hidden;
+    scroll-padding: 0 var(--gutter);
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .months::-webkit-scrollbar { display: none; }
+
+  .month {
+    padding: 16px 14px 14px;
+    scroll-snap-align: start;
+  }
+
+  .day { font-size: 22px; }
+
+  /* 5 週の月も 6 週の月も、同じ高さにする */
+  .days { grid-template-rows: repeat(6, var(--row)); }
 }
 
 @media (min-width: 1120px) {
